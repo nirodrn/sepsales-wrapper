@@ -1,6 +1,6 @@
 {
   "name": "sep-sales-wrapper",
-  "version": "14.2.1",
+  "version": "14.2.4",
   "description": "Android APK Capacitor Wrapper for SEP Sales App with Location, Camera, RawBT, and Direct Bluetooth Printing support",
   "private": true,
   "type": "module",

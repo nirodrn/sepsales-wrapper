@@ -89,7 +89,7 @@ async function uploadRelease() {
     apkName: versionedApkName,
     apkUrl: `${publicUrl}/${versionedApkName}`,
     fallbackApkUrl: `${publicUrl}/${defaultApkName}`,
-    releaseNotes: `Automated release for version ${version}`,
+    releaseNotes: 'Fixed Android 5.1 network compatibility, tracking identity after service restart, and Bluetooth printing when scan permission is unavailable.',
     timestamp: Date.now(),
     updatedAt: new Date().toISOString()
   };

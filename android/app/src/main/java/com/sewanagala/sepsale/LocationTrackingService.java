@@ -13,6 +13,7 @@ import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -46,6 +47,7 @@ public class LocationTrackingService extends Service implements LocationListener
     private DatabaseReference mDatabase;
     private Handler trackingHandler;
     private Runnable trackingRunnable;
+    private SignalListener signalListener;
 
     private String currentUserId = "unknown_user";
     private String currentUserName = "Unknown Rep";
@@ -77,8 +79,6 @@ public class LocationTrackingService extends Service implements LocationListener
         telephonyManager = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
         connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
 
-        listenToSignalStrength();
-        startLocationUpdates();
     }
 
     @Override
@@ -86,6 +86,11 @@ public class LocationTrackingService extends Service implements LocationListener
         if (intent != null) {
             String action = intent.getAction();
             if ("ACTION_STOP_SERVICE".equals(action)) {
+                getSharedPreferences("location_tracking", MODE_PRIVATE).edit().clear().apply();
+                if (locationManager != null) locationManager.removeUpdates(this);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && telephonyManager != null && signalListener != null) {
+                    try { telephonyManager.unregisterTelephonyCallback(signalListener); } catch (Exception ignored) {}
+                }
                 stopForeground(true);
                 stopSelf();
                 return START_NOT_STICKY;
@@ -105,8 +110,36 @@ public class LocationTrackingService extends Service implements LocationListener
             }
         }
 
-        Notification notification = buildNotification();
-        startForeground(NOTIFICATION_ID, notification);
+        // A service launched with startForegroundService must promote itself
+        // promptly, including after Android restarts it with a null Intent.
+        startForeground(NOTIFICATION_ID, buildNotification());
+
+        // START_STICKY services can be recreated with a null Intent. Restore the
+        // identity before starting GPS so points are never written under a
+        // placeholder user such as "unknown_user".
+        android.content.SharedPreferences preferences = getSharedPreferences("location_tracking", MODE_PRIVATE);
+        if (intent != null && intent.hasExtra("userId")) {
+            preferences.edit()
+                    .putString("userId", currentUserId)
+                    .putString("userName", currentUserName)
+                    .putString("userRole", currentUserRole)
+                    .putString("distributorId", currentDistributorId)
+                    .commit();
+        } else {
+            currentUserId = preferences.getString("userId", "unknown_user");
+            currentUserName = preferences.getString("userName", "Unknown Rep");
+            currentUserRole = preferences.getString("userRole", "Rep");
+            currentDistributorId = preferences.getString("distributorId", "");
+        }
+        if (currentUserId == null || currentUserId.trim().isEmpty() || "unknown".equals(currentUserId)
+                || "unknown_user".equals(currentUserId)) {
+            Log.w(TAG, "Tracking not started because no valid user identity is available");
+            stopForeground(true);
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        listenToSignalStrength();
+        startLocationUpdates();
 
         return START_STICKY;
     }
@@ -156,9 +189,11 @@ public class LocationTrackingService extends Service implements LocationListener
     private void listenToSignalStrength() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && telephonyManager != null) {
+                if (signalListener != null) return;
+                signalListener = new SignalListener();
                 telephonyManager.registerTelephonyCallback(
                         getMainExecutor(),
-                        new SignalListener()
+                        signalListener
                 );
             }
         } catch (Exception e) {
@@ -303,6 +338,13 @@ public class LocationTrackingService extends Service implements LocationListener
     private String getNetworkType() {
         if (connectivityManager == null) return "Unknown";
         try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                NetworkInfo legacyNetwork = connectivityManager.getActiveNetworkInfo();
+                if (legacyNetwork == null || !legacyNetwork.isConnected()) return "Offline";
+                if (legacyNetwork.getType() == ConnectivityManager.TYPE_WIFI) return "Wi-Fi";
+                if (legacyNetwork.getType() == ConnectivityManager.TYPE_MOBILE) return "Cellular";
+                return "Other";
+            }
             Network network = connectivityManager.getActiveNetwork();
             if (network == null) return "Offline";
             NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
@@ -338,6 +380,9 @@ public class LocationTrackingService extends Service implements LocationListener
         super.onDestroy();
         if (locationManager != null) {
             locationManager.removeUpdates(this);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && telephonyManager != null && signalListener != null) {
+            try { telephonyManager.unregisterTelephonyCallback(signalListener); } catch (Exception ignored) {}
         }
     }
 }

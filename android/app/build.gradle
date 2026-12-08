@@ -8,8 +8,8 @@ android {
         applicationId "com.sewanagala.sepsale"
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 140201
-        versionName "V14.2.1"
+        versionCode 140204
+        versionName "V14.2.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

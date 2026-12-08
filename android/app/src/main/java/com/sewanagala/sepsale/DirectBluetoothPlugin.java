@@ -130,7 +130,14 @@ public class DirectBluetoothPlugin extends Plugin {
                 try {
                     BluetoothDevice device = bluetoothAdapter.getRemoteDevice(macAddress);
                     socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
-                    bluetoothAdapter.cancelDiscovery();
+                    // On Android 12+, cancelDiscovery requires BLUETOOTH_SCAN.
+                    // Printing only needs CONNECT, so don't fail a saved-printer
+                    // print just because the user denied the optional scan grant.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                            || ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.BLUETOOTH_SCAN)
+                            == PackageManager.PERMISSION_GRANTED) {
+                        bluetoothAdapter.cancelDiscovery();
+                    }
                     socket.connect();
 
                     OutputStream outputStream = socket.getOutputStream();
